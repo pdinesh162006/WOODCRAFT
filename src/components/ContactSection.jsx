@@ -8,6 +8,8 @@ import {
   ArrowRight,
   Sparkles,
   PackageCheck,
+  Loader2,
+  AlertCircle,
 } from 'lucide-react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { LUXURY_EASE, RevealSection, SectionHeader } from './MotionPrimitives';
@@ -48,10 +50,13 @@ export function ContactSection({ preselectedInquiry }) {
   const [formData, setFormData] = useState(INITIAL_FORM);
   const [errors, setErrors] = useState({});
   const [submittedData, setSubmittedData] = useState(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
 
   useEffect(() => {
     if (!preselectedInquiry) return;
     setSubmittedData(null);
+    setSubmitError('');
     setFormData((prev) => ({
       ...prev,
       category: preselectedInquiry.category || prev.category,
@@ -69,24 +74,51 @@ export function ContactSection({ preselectedInquiry }) {
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
+    if (submitError) setSubmitError('');
     if (errors[name]) {
       setErrors((prev) => ({ ...prev, [name]: undefined }));
     }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const validationErrors = validateForm(formData);
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
       return;
     }
-    setSubmittedData({ ...formData });
-    setErrors({});
+
+    setIsSubmitting(true);
+    setSubmitError('');
+
+    try {
+      const response = await fetch('/api/enquiry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...formData,
+          productName: preselectedInquiry?.productName || '',
+          productPrice: preselectedInquiry?.price || '',
+        }),
+      });
+
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(result.error || 'Could not send enquiry right now. Please try again.');
+      }
+
+      setSubmittedData({ ...formData });
+      setErrors({});
+    } catch (err) {
+      setSubmitError(err.message || 'Unable to submit enquiry right now. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleReset = () => {
     setSubmittedData(null);
+    setSubmitError('');
     setFormData(INITIAL_FORM);
     setErrors({});
   };
@@ -211,7 +243,7 @@ export function ContactSection({ preselectedInquiry }) {
                         <span className="font-medium text-[#30271F]">
                           {submittedData.category}
                         </span>{' '}
-                        has been validated in this frontend demonstration. A confirmation summary is displayed below for your records.
+                        has been received and sent to our atelier desk. A confirmation summary is displayed below.
                       </p>
                     </div>
 
@@ -254,7 +286,7 @@ export function ContactSection({ preselectedInquiry }) {
                         Project &amp; Product Enquiry
                       </h3>
                       <p className="text-xs text-[#76563E] mt-1 tracking-wide">
-                        Frontend demonstration form — validates inputs and displays instant confirmation.
+                        Share your project specifications to receive personalized confirmation and studio guidance.
                       </p>
                     </div>
 
@@ -332,7 +364,7 @@ export function ContactSection({ preselectedInquiry }) {
                           type="tel"
                           value={formData.phone}
                           onChange={handleChange}
-                          placeholder="+1 000 000 0000"
+                          placeholder="+91 98765 43210"
                           aria-invalid={Boolean(errors.phone)}
                           aria-describedby={errors.phone ? 'error-phone' : undefined}
                           className={`w-full bg-[#F5F1E9]/60 border px-4 py-3 text-sm text-[#30271F] placeholder:text-[#30271F]/40 focus:bg-white transition-colors ${
@@ -341,9 +373,13 @@ export function ContactSection({ preselectedInquiry }) {
                               : 'border-[#30271F]/15 focus:border-[#353B25]'
                           }`}
                         />
-                        {errors.phone && (
+                        {errors.phone ? (
                           <p id="error-phone" className="mt-1.5 text-xs text-red-800">
                             {errors.phone}
+                          </p>
+                        ) : (
+                          <p className="mt-1.5 text-[11px] text-[#30271F]/55">
+                            Include country code (e.g. +91 or +1) for SMS / WhatsApp confirmation.
                           </p>
                         )}
                       </div>
@@ -413,18 +449,38 @@ export function ContactSection({ preselectedInquiry }) {
                       )}
                     </div>
 
+                    {submitError && (
+                      <div
+                        role="alert"
+                        className="flex items-start gap-2.5 border border-red-800/30 bg-red-50/70 px-4 py-3 text-xs text-red-900"
+                      >
+                        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-700" />
+                        <span>{submitError}</span>
+                      </div>
+                    )}
+
                     <div className="pt-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                       <p className="text-xs text-[#30271F]/60">
                         All bespoke and bulk enquiries receive tailored specifications.
                       </p>
                       <motion.button
                         type="submit"
-                        whileHover={prefersReducedMotion ? undefined : { y: -1 }}
-                        whileTap={prefersReducedMotion ? undefined : { scale: 0.99 }}
-                        className="inline-flex items-center justify-center gap-2.5 px-8 py-3.5 bg-[#353B25] hover:bg-[#272C1B] text-white text-xs uppercase tracking-[0.18em] font-medium transition-colors cursor-pointer shrink-0"
+                        disabled={isSubmitting}
+                        whileHover={prefersReducedMotion || isSubmitting ? undefined : { y: -1 }}
+                        whileTap={prefersReducedMotion || isSubmitting ? undefined : { scale: 0.99 }}
+                        className="inline-flex items-center justify-center gap-2.5 px-8 py-3.5 bg-[#353B25] hover:bg-[#272C1B] disabled:opacity-70 disabled:cursor-not-allowed text-white text-xs uppercase tracking-[0.18em] font-medium transition-colors cursor-pointer shrink-0"
                       >
-                        <span>Submit Enquiry</span>
-                        <ArrowRight className="w-4 h-4" />
+                        {isSubmitting ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            <span>Sending...</span>
+                          </>
+                        ) : (
+                          <>
+                            <span>Submit Enquiry</span>
+                            <ArrowRight className="w-4 h-4" />
+                          </>
+                        )}
                       </motion.button>
                     </div>
                   </motion.form>
